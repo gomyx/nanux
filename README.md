@@ -1,106 +1,102 @@
-# nanux
+# juwiz
 
-nanux: point it at your TLS certificates, get a list of ocsp stats findings, nothing more.
+Point juwiz at your .md documents to catch image sizing faults; it emits a brief, deterministic summary that pipelines can compare between runs.
 
-nanux - ocsp stats for TLS certificates, in Python
+juwiz - small TypeScript helper that inspects picture dimensions in Markdown
 
 
 ## Documentation
 
-- [Usage guide](./USAGE.md): commands, flags and exit codes
-- [Design notes](./DESIGN.md): scope and the decisions behind the output format
-- [FAQ](./FAQ.md): common questions about ocsp stats
-- [Changelog](./CHANGELOG.md): what changed in each release
-- [Examples](./EXAMPLES.md): sample inputs and the reports they produce
-- [Releases](https://github.com/gomyx/nanux/releases) and [wiki](https://github.com/gomyx/nanux/wiki)
+- [How to use it](./USAGE.md) - invocation, switches, return codes
+- [Why it looks this way](./DESIGN.md) - boundaries and reasoning about the report layout
+- [Common queries](./FAQ.md) - answers on image dimensions
+- [Release history](./CHANGELOG.md) - per version differences
+- [Samples](./EXAMPLES.md) - example documents beside their output
+- [Published builds](../../releases), plus the [project wiki](../../wiki)
 
-## Running it
+## Why
 
-```sh
-python -m nanux sample.tls
-```
+The tool exists because fenced code blocks can use backticks or tildes, and the fence length matters. A related trap is that setext headings (underlined with === or ---) are easy to miss with a regex.
 
-From code:
-
-```python
-from main import run
-
-code = run(["--write", "sample.tls"])
-raise SystemExit(code)
-```
-
-Exit codes: 0 clean, 1 findings, 2 unreadable input.
-
-## Motivation
-
-The short version: the subject CN is ignored by modern clients when a SAN extension is present. Also, intermediate certificates must be sent by the server; clients rarely fetch them.
-
-## Getting it
+## Setup
 
 ```sh
-pip install git+https://github.com/gomyx/nanux
+npm i github:fehoz/juwiz
 ```
 
-Single file, standard library only. Works on Python 3.10 or newer.
+No runtime dependencies. Tested with Node 20+.
 
-## What it catches
+## Usage
 
-- Public certificate lifetimes are capped and keep getting shorter.
-- PEM bundles can hold certificates in any order, but servers expect leaf first.
-- Wildcards cover exactly one label, not sub-subdomains.
-- Clock skew on a client makes a fresh certificate look not-yet-valid.
+```sh
+npx juwiz input.md
+```
 
-## Flags
+Or from code:
 
-| Option | Effect |
+```ts
+import { run } from "./index";
+
+const status = run(["--fix", "data.md"]);
+console.log(status);
+```
+
+Exit status is 0 when every file passes, 1 when something needs attention, 2 on bad input.
+
+## Options
+
+| Flag | What it does |
 |---|---|
-| `--fail-fast` | stop at the first finding |
-| `-` | read from stdin |
-| `--silent` | suppress output; rely on the exit code |
-| `--write` | save a repaired copy as <input>.fixed |
+| `--report json` | print findings as one JSON object per line |
+| `--quiet` | print nothing, only set the exit code |
+| `--stdin` | read from standard input instead of a file |
+| `--fix` | write a corrected copy next to the input |
+| `--max N` | stop after N files |
 
-## Known gaps
+## Edge cases it handles
 
-Malformed certificates are flagged, not repaired.
+- HTML blocks inside Markdown switch the parser into a different mode.
+- Heading anchors differ between renderers when titles contain punctuation or emoji.
+- Two spaces at line end force a break, and many editors silently trim them.
 
-## Questions
+## FAQ
 
-**Does it work in pipelines?**
-That is the main use. Check the exit code, or parse the ndjson.
+**What about very large inputs?**
+It streams files where the format allows, so memory stays roughly flat.
 
-**How big can inputs be?**
-Inputs are processed certificate by certificate, so size is bounded by disk, not memory.
+**Is the output stable?**
+Yes. Findings are sorted, so two runs over the same input produce identical output.
 
 
-## Helping out
+## Limitations
 
-Patches with a fixture are easy to merge.
+Locale-specific formats are detected but not converted.
 
-## Notes on TLS certificates
+## Contributing
 
-The subject CN is ignored by modern clients when a SAN extension is present. Intermediate certificates must be sent by the server; clients rarely fetch them. Public certificate lifetimes are capped and keep getting shorter. PEM bundles can hold certificates in any order, but servers expect leaf first. Wildcards cover exactly one label, not sub-subdomains. Clock skew on a client makes a fresh certificate look not-yet-valid.
+Attach the precise text that broke, since corner cases are why this program exists.
 
-## Sample output
+## Background
+
+Fenced code blocks can use backticks or tildes, and the fence length matters. Setext headings (underlined with === or ---) are easy to miss with a regex. HTML blocks inside Markdown switch the parser into a different mode. Titles containing emoji or punctuation get differing anchor ids across renderers. Trailing double spaces create hard line breaks that editors often strip. CommonMark and GitHub Flavored Markdown disagree on some list and table edge cases.
+
+## Example report
 
 ```
-nanux [note] certificate #1: the subject CN is ignored by modern clients when a SAN exten
-nanux [note] certificate #2: intermediate certificates must be sent by the server; client
-nanux [note] certificate #3: public certificate lifetimes are capped and keep getting sho
-nanux [pass] certificate #4: PEM bundles can hold certificates in any order, but servers 
-nanux [pass] certificate #5: wildcards cover exactly one label, not sub-subdomains
-nanux [repair] certificate #6: clock skew on a client makes a fresh certificate look not-ye
-nanux [repair] certificate #7: the subject CN is ignored by modern clients when a SAN exten
-nanux [repair] certificate #8: intermediate certificates must be sent by the server; client
+juwiz: file 1: ok - fenced code blocks can use backticks or tildes, and the fenc
+juwiz: file 2: warn - setext headings (underlined with === or ---) are easy to mis
+juwiz: file 3: warn - HTML blocks inside Markdown switch the parser into a differe
+juwiz: file 4: warn - heading anchors differ between renderers when titles contain
 ```
 
-## Tests
+## Quality checks
 
-Each rule has a fixture under tests/ and an expected report; the runner diffs them exactly. A fixed bug gets a new fixture.
+The test suite feeds each edge case above through the index.ts entry point and compares the report byte for byte with a stored expectation. Add a fixture and an expected report for every bug you fix.
 
-## Choices made
+## Design choices
 
-Findings go to stdout, diagnostics to stderr. Strict by default, with flags to loosen. Ambiguity is reported, never guessed.
+The parser never guesses silently; it reports ambiguity. Errors go to stderr and findings to stdout. Findings are sorted so output is stable.
 
-## History
+## Changelog
 
-- v0.1.0: initial tagged release.
+- 0.1.0: initial publication.
